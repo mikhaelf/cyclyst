@@ -294,43 +294,44 @@ def main():
     with open(args.file) as fh:
         badges = json.load(fh)
 
-    conn = get_db()
-    findings = diff_badges(conn, badges)
+    from .storage import get_backend
 
-    if args.command == "diff":
-        _print_findings(findings)
+    readonly = args.command == "diff"
+    with get_backend().connect(readonly=readonly) as conn:
+        findings = diff_badges(conn, badges)
 
-    elif args.command == "apply":
-        for f in findings:
-            if f["kind"] == "match" and f.get("name_mismatch"):
-                print(f"\n[{f['credential_id']}] {f['credential_name']} links to a badge titled "
-                      f"\"{f['badge']['name']}\" — name doesn't match; skipping (resolve manually).")
-            elif f["kind"] == "wrong_link":
-                b = f["badge"]
-                print(f"\n[{f['credential_id']}] {f['credential_name']}")
-                print(f"  currently: {f['current_badge_url']}")
-                print(f"  should be: {b['url']}")
-                if _confirm("Apply this link fix?"):
-                    apply_link_fix(conn, f["credential_id"], _platform_label(b), b["url"])
-                    print("  applied.")
-            elif f["kind"] == "missing_link":
-                b = f["badge"]
-                print(f"\n[{f['credential_id']}] {f['credential_name']} -> {b['url']}")
-                if _confirm("Set this badge link?"):
-                    apply_link_fix(conn, f["credential_id"], _platform_label(b), b["url"])
-                    print("  applied.")
-            elif f["kind"] == "new_credential":
-                fields = suggested_new_credential_fields(f["badge"])
-                print(f"\nNew credential: {fields['name']} ({fields['issuer']})")
-                print(f"  suggested renewal_type=exam, cycle_end_date={fields['cycle_end_date']}, badge_url={fields['badge_url']}")
-                if _confirm("Add this credential?"):
-                    new_id = insert_discovered_credential(conn, fields)
-                    print(f"  added as '{new_id}' — review renewal_type/cycle dates via the Edit Credential form.")
-            elif f["kind"] == "ambiguous":
-                print(f"\nAmbiguous, skipping: {f['badge']['name']} could match {', '.join(f['candidates'])} — resolve manually.")
-        print("\nDone.")
+        if args.command == "diff":
+            _print_findings(findings)
 
-    conn.close()
+        elif args.command == "apply":
+            for f in findings:
+                if f["kind"] == "match" and f.get("name_mismatch"):
+                    print(f"\n[{f['credential_id']}] {f['credential_name']} links to a badge titled "
+                          f"\"{f['badge']['name']}\" — name doesn't match; skipping (resolve manually).")
+                elif f["kind"] == "wrong_link":
+                    b = f["badge"]
+                    print(f"\n[{f['credential_id']}] {f['credential_name']}")
+                    print(f"  currently: {f['current_badge_url']}")
+                    print(f"  should be: {b['url']}")
+                    if _confirm("Apply this link fix?"):
+                        apply_link_fix(conn, f["credential_id"], _platform_label(b), b["url"])
+                        print("  applied.")
+                elif f["kind"] == "missing_link":
+                    b = f["badge"]
+                    print(f"\n[{f['credential_id']}] {f['credential_name']} -> {b['url']}")
+                    if _confirm("Set this badge link?"):
+                        apply_link_fix(conn, f["credential_id"], _platform_label(b), b["url"])
+                        print("  applied.")
+                elif f["kind"] == "new_credential":
+                    fields = suggested_new_credential_fields(f["badge"])
+                    print(f"\nNew credential: {fields['name']} ({fields['issuer']})")
+                    print(f"  suggested renewal_type=exam, cycle_end_date={fields['cycle_end_date']}, badge_url={fields['badge_url']}")
+                    if _confirm("Add this credential?"):
+                        new_id = insert_discovered_credential(conn, fields)
+                        print(f"  added as '{new_id}' — review renewal_type/cycle dates via the Edit Credential form.")
+                elif f["kind"] == "ambiguous":
+                    print(f"\nAmbiguous, skipping: {f['badge']['name']} could match {', '.join(f['candidates'])} — resolve manually.")
+            print("\nDone.")
 
 
 if __name__ == "__main__":

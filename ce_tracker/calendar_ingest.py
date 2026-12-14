@@ -231,13 +231,14 @@ def main():
     with open(args.events_file) as f:
         events = json.load(f)
 
-    conn = get_db()
-    window_start = args.since or default_window_start(conn) or ""
-    window_end = args.until or datetime.now().date().isoformat()
+    from .storage import get_backend
 
-    candidates = [c for c in (score_event(e) for e in events) if c]
-    summary = stage_candidates(conn, candidates, window_start, window_end, events_seen=len(events))
-    conn.close()
+    with get_backend().connect() as conn:
+        window_start = args.since or default_window_start(conn) or ""
+        window_end = args.until or datetime.now().date().isoformat()
+
+        candidates = [c for c in (score_event(e) for e in events) if c]
+        summary = stage_candidates(conn, candidates, window_start, window_end, events_seen=len(events))
 
     print(
         f"Scanned {summary['events_seen']} events ({window_start} to {window_end}): "

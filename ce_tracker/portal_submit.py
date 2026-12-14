@@ -312,48 +312,48 @@ def main():
     confirm_p.add_argument("--portal-title", help="Correct local title to match what the portal actually recorded, if different.")
 
     args = parser.parse_args()
-    conn = get_db()
+    from .storage import get_backend
 
-    if args.command == "list-ready":
-        rows = ready_to_submit(conn, args.credential)
-        if not rows:
-            print(f"Nothing ready to submit to {args.credential}.")
-        suggest_mapping = MAPPING_SUGGESTERS.get(args.credential)
-        for r in rows:
-            flag = " [AUTO-REPORTING PROVIDER — check the live portal first; it may already be there under a different title/hours]" \
-                if is_auto_reporting_provider(r, args.credential) else ""
-            print(f"[{r['id']}] {r['date']}  {r['hours']:g}h  {r['provider'] or '-'} — {r['title']}  (category: {r['category'] or '-'}){flag}")
-            if suggest_mapping:
-                mapping = suggest_mapping(r)
-                if mapping["category"] or mapping["domain"]:
-                    print(f"      suggested mapping (confirm before submitting): "
-                          f"{mapping['category'] or '?'} > {mapping['cpe_type'] or '?'} | domain: {mapping['domain'] or '?'}")
-                if mapping["cpe_type"] == "Organization Meetings" and r["hours"] > PMI_ORG_MEETINGS_PDU_CAP:
-                    print(f"      Organization Meetings caps at {PMI_ORG_MEETINGS_PDU_CAP} PDUs/meeting on the live form — "
-                          f"{r['hours']:g}h exceeds it; pick a different category on the live form (e.g. Course or Training)")
-            if args.credential == "cissp":
-                rounded = isc2_credits(r["hours"])
-                if rounded != r["hours"]:
-                    print(f"      hours not a quarter-hour multiple — ISC2 Credits field needs {rounded:g}h (rounded down from {r['hours']:g}h)")
+    readonly = args.command in ("list-ready", "list-pending-reconcile")
+    with get_backend().connect(readonly=readonly) as conn:
+        if args.command == "list-ready":
+            rows = ready_to_submit(conn, args.credential)
+            if not rows:
+                print(f"Nothing ready to submit to {args.credential}.")
+            suggest_mapping = MAPPING_SUGGESTERS.get(args.credential)
+            for r in rows:
+                flag = " [AUTO-REPORTING PROVIDER — check the live portal first; it may already be there under a different title/hours]" \
+                    if is_auto_reporting_provider(r, args.credential) else ""
+                print(f"[{r['id']}] {r['date']}  {r['hours']:g}h  {r['provider'] or '-'} — {r['title']}  (category: {r['category'] or '-'}){flag}")
+                if suggest_mapping:
+                    mapping = suggest_mapping(r)
+                    if mapping["category"] or mapping["domain"]:
+                        print(f"      suggested mapping (confirm before submitting): "
+                              f"{mapping['category'] or '?'} > {mapping['cpe_type'] or '?'} | domain: {mapping['domain'] or '?'}")
+                    if mapping["cpe_type"] == "Organization Meetings" and r["hours"] > PMI_ORG_MEETINGS_PDU_CAP:
+                        print(f"      Organization Meetings caps at {PMI_ORG_MEETINGS_PDU_CAP} PDUs/meeting on the live form — "
+                              f"{r['hours']:g}h exceeds it; pick a different category on the live form (e.g. Course or Training)")
+                if args.credential == "cissp":
+                    rounded = isc2_credits(r["hours"])
+                    if rounded != r["hours"]:
+                        print(f"      hours not a quarter-hour multiple — ISC2 Credits field needs {rounded:g}h (rounded down from {r['hours']:g}h)")
 
-    elif args.command == "record-submission":
-        record_submission(conn, args.activity_id, args.credential, args.source, args.confirmation, args.date,
-                           args.category, args.cpe_type, args.domain)
-        print(f"Recorded activity {args.activity_id} as {args.source} for {args.credential}.")
+        elif args.command == "record-submission":
+            record_submission(conn, args.activity_id, args.credential, args.source, args.confirmation, args.date,
+                               args.category, args.cpe_type, args.domain)
+            print(f"Recorded activity {args.activity_id} as {args.source} for {args.credential}.")
 
-    elif args.command == "list-pending-reconcile":
-        rows = pending_reconciliation(conn, args.credential)
-        if not rows:
-            print(f"Nothing pending reconciliation for {args.credential}.")
-        for r in rows:
-            print(f"[{r['activity_id']}] {r['date']}  {r['hours']:g}h  {r['provider'] or '-'} — {r['title']}  "
-                  f"(submitted {r['submitted_date']}, recorded {r['recorded_at']})")
+        elif args.command == "list-pending-reconcile":
+            rows = pending_reconciliation(conn, args.credential)
+            if not rows:
+                print(f"Nothing pending reconciliation for {args.credential}.")
+            for r in rows:
+                print(f"[{r['activity_id']}] {r['date']}  {r['hours']:g}h  {r['provider'] or '-'} — {r['title']}  "
+                      f"(submitted {r['submitted_date']}, recorded {r['recorded_at']})")
 
-    elif args.command == "confirm-submission":
-        confirm_submission(conn, args.activity_id, args.credential, args.portal_hours, args.portal_title)
-        print(f"Confirmed activity {args.activity_id} for {args.credential}.")
-
-    conn.close()
+        elif args.command == "confirm-submission":
+            confirm_submission(conn, args.activity_id, args.credential, args.portal_hours, args.portal_title)
+            print(f"Confirmed activity {args.activity_id} for {args.credential}.")
 
 
 if __name__ == "__main__":

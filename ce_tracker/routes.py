@@ -1043,8 +1043,13 @@ def export_activities_pdf(credential_id):
     if not row:
         return render_template("partials/body.html", **_body_context(None, "overview"))
 
+    from .storage import get_backend
+
     prog = progress.compute_progress(row, activities, categories)
-    pdf_bytes = reports.build_activity_report_pdf(row, in_cycle, prog["category_results"], prog["earned"] or 0)
+    identity = get_backend().identity_store().get(row["id"], fallback_row=row)
+    pdf_bytes = reports.build_activity_report_pdf(
+        row, in_cycle, prog["category_results"], prog["earned"] or 0, identity=identity
+    )
 
     filename = f"{row['id']}-report-{date.today().isoformat()}.pdf"
     return Response(

@@ -22,8 +22,19 @@ HEADER_STYLE = TableStyle([
 ])
 
 
-def build_activity_report_pdf(credential_row, in_cycle_activities, category_results, earned):
-    """Returns PDF bytes: an itemized activity report for one credential's current cycle."""
+def _field(row, key):
+    if isinstance(row, dict):
+        return row.get(key)
+    return row[key] if key in row.keys() else None
+
+
+def build_activity_report_pdf(credential_row, in_cycle_activities, category_results, earned, identity=None):
+    """Returns PDF bytes: an itemized activity report for one credential's current cycle.
+
+    `identity` optionally supplies isolated {'member_id': ..., 'cert_number': ...} fields from
+    storage.IdentityStore so audit PDFs still include issuer IDs even when they are scrubbed
+    from the synced tracker database.
+    """
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=letter, topMargin=0.75 * inch, bottomMargin=0.75 * inch)
     styles = getSampleStyleSheet()
@@ -33,11 +44,14 @@ def build_activity_report_pdf(credential_row, in_cycle_activities, category_resu
     cell_style = ParagraphStyle("cell", parent=styles["Normal"], fontSize=8, leading=10)
     story = []
 
+    member_id = (identity.get("member_id") if identity else None) or _field(credential_row, "member_id")
+    cert_number = (identity.get("cert_number") if identity else None) or _field(credential_row, "cert_number")
+
     title = credential_row["name"]
-    if credential_row["member_id"]:
-        title += f" · Member {credential_row['member_id']}"
-    if credential_row["cert_number"]:
-        title += f" · Cert# {credential_row['cert_number']}"
+    if member_id:
+        title += f" · Member {member_id}"
+    if cert_number:
+        title += f" · Cert# {cert_number}"
     story.append(Paragraph(title, styles["Title"]))
 
     subtitle_bits = [credential_row["issuer"]]
