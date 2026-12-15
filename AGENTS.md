@@ -20,6 +20,7 @@ All agent sessions working in or with this repository MUST obey the invariants b
 - `member_id` and `cert_number` are real issuer account/credential numbers stored in the isolated `IdentityStore` (`data/identities.json`, mode `0600`).
 - **Do not load `identities.json` during routine turns** (dashboard views, calendar/Gmail ingestion, badge sync). Use `ce_tracker.storage.strip_identity_fields()` when serializing credentials for agent context.
 - Only read `IdentityStore` when explicitly generating an audit PDF (`ce_tracker/reports.py`) or when the user asks to view/update credential identity fields.
+- **No personal/work account co-mingling:** Cyclyst runs strictly on a single **Personal Gmail + Paid Google AI Pro** account. Never suggest or configure connecting work/corporate Google Workspace OAuth plugins into a personal Antigravity session; anything originating from work enters only via explicit user-controlled exports dropped into Drive `Inbox/` or manual entry.
 - **Never commit private data or real IDs to git** (`data/`, `tracker.db`, `secret_key`, `identities.json`, real badge UUIDs, or personal member/cert numbers).
 
 ## 4. Development & Verification

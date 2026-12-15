@@ -154,11 +154,15 @@ class LocalSQLiteBackendTests(unittest.TestCase):
         self.assertEqual(out.read_bytes(), b"%PDF-1.4")
 
     def test_get_backend_selection(self):
+        from ce_tracker.drive_storage import DriveSQLiteBackend
+
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("CE_TRACKER_STORAGE", None)
             self.assertIsInstance(get_backend(), LocalSQLiteBackend)
-        with self.assertRaises(NotImplementedError):
-            get_backend("gdrive")
+        with mock.patch.dict(os.environ, {"CE_TRACKER_DRIVE_FOLDER": "Cyclyst-Test"}, clear=False):
+            drive_backend = get_backend("gdrive")
+            self.assertIsInstance(drive_backend, DriveSQLiteBackend)
+            self.assertEqual(drive_backend.folder_name, "Cyclyst-Test")
         with self.assertRaises(ValueError):
             get_backend("s3")
 

@@ -55,6 +55,7 @@ class AgentGuardrailsTests(unittest.TestCase):
             "python -m ce_tracker.portal_submit record-submission --activity-id 42 --credential cissp --source automation",
             "python -m ce_tracker.portal_submit confirm-submission --activity-id 42 --credential cissp",
             "python -m ce_tracker.profile_sync apply --file badges.json",
+            "python -m ce_tracker.agent_cli approve-pending --id p1 --applies cissp --hours 2",
         ):
             with self.subTest(cmd=cmd):
                 result = _run_hook(cmd)
@@ -66,6 +67,8 @@ class AgentGuardrailsTests(unittest.TestCase):
             "for id in 1 2 3; do python -m ce_tracker.portal_submit record-submission --activity-id $id --credential cissp --source automation; done",
             "cat ids.txt | xargs -I{} python -m ce_tracker.portal_submit record-submission --activity-id {} --credential cissp --source automation",
             "python -m ce_tracker.portal_submit record-submission --activity-id 1 --credential cissp --source automation && python -m ce_tracker.portal_submit record-submission --activity-id 2 --credential cissp --source automation",
+            "for id in p1 p2; do python -m ce_tracker.agent_cli approve-pending --id $id --applies cissp --hours 1; done",
+            "python -m ce_tracker.agent_cli approve-pending --id p1 --applies cissp --hours 1 && python -m ce_tracker.agent_cli approve-pending --id p2 --applies cissp --hours 2",
         ):
             with self.subTest(cmd=cmd):
                 result = _run_hook(cmd)
@@ -89,6 +92,16 @@ class AgentGuardrailsTests(unittest.TestCase):
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(_run_hook(cmd)["decision"], "deny")
+
+    def test_milestone_1_skills_have_valid_frontmatter(self):
+        skills_root = Path(__file__).resolve().parent.parent / ".agents" / "skills"
+        for name in ("cyclyst-dashboard", "cyclyst-ingest", "cyclyst-report"):
+            skill_md = skills_root / name / "SKILL.md"
+            self.assertTrue(skill_md.exists(), f"Missing {skill_md}")
+            text = skill_md.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("---\n"))
+            self.assertIn(f"name: {name}\n", text)
+            self.assertIn("description:", text)
 
 
 if __name__ == "__main__":

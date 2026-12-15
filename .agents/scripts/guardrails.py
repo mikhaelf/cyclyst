@@ -37,6 +37,7 @@ _PORTAL_MUTATION_RE = re.compile(
     re.I,
 )
 _PROFILE_APPLY_RE = re.compile(r"\bprofile_sync\b[^\n;|&]*\bapply\b", re.I)
+_APPROVE_PENDING_RE = re.compile(r"\bagent_cli\b[^\n;|&]*\bapprove-pending\b", re.I)
 
 
 def evaluate_command(command_line: str) -> dict[str, str]:
@@ -55,9 +56,10 @@ def evaluate_command(command_line: str) -> dict[str, str]:
             ),
         }
 
-    # 2. Hard block: never batch or loop portal_submit record-submission / confirm-submission.
+    # 2. Hard block: never batch or loop portal_submit mutations or pending-activity approvals.
     record_hits = len(re.findall(r"\brecord-submission\b", cmd, re.I))
     confirm_hits = len(re.findall(r"\bconfirm-submission\b", cmd, re.I))
+    approve_hits = len(re.findall(r"\bapprove-pending\b", cmd, re.I))
     if record_hits > 1 or confirm_hits > 1:
         return {
             "decision": "deny",
@@ -66,22 +68,38 @@ def evaluate_command(command_line: str) -> dict[str, str]:
                 "is blocked. Record or confirm one human-approved activity at a time."
             ),
         }
-    if (record_hits or confirm_hits) and _LOOP_TOKENS_RE.search(cmd):
+    if approve_hits > 1:
         return {
             "decision": "deny",
             "reason": (
-                "Cyclyst hard rule: looped/batched portal submission recording is blocked. "
-                "Confirm and record one activity at a time."
+                "Cyclyst hard rule: batching multiple pending-activity approvals in one command "
+                "is blocked. Approve one human-reviewed activity at a time."
+            ),
+        }
+    if (record_hits or confirm_hits or approve_hits) and _LOOP_TOKENS_RE.search(cmd):
+        return {
+            "decision": "deny",
+            "reason": (
+                "Cyclyst hard rule: looped/batched activity approvals or portal submission writes "
+                "are blocked. Confirm and record one activity at a time."
             ),
         }
 
-    # 3. Force explicit user confirmation on single-record portal ledger or credential writes.
+    # 3. Force explicit user confirmation on single-record activity, ledger, or credential writes.
     if _PORTAL_MUTATION_RE.search(cmd):
         return {
             "decision": "force_ask",
             "reason": (
                 "Cyclyst human-in-the-loop guardrail: confirm this single portal submission "
                 "ledger update before writing."
+            ),
+        }
+    if _APPROVE_PENDING_RE.search(cmd):
+        return {
+            "decision": "force_ask",
+            "reason": (
+                "Cyclyst human-in-the-loop guardrail: approving a pending item commits to "
+                "activities and requires explicit human confirmation."
             ),
         }
     if _PROFILE_APPLY_RE.search(cmd):

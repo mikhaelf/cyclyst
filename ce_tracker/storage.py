@@ -278,7 +278,7 @@ def get_backend(storage_mode: str | None = None) -> StorageBackend:
     if mode == "local":
         return LocalSQLiteBackend()
     if mode == "gdrive":
-        raise NotImplementedError(
-            "CE_TRACKER_STORAGE=gdrive (DriveSQLiteBackend) is planned for Milestone 1."
-        )
+        from .drive_storage import DriveSQLiteBackend
+
+        return DriveSQLiteBackend()
     raise ValueError(f"Unsupported CE_TRACKER_STORAGE backend: {mode!r} (expected 'local' or 'gdrive').")
