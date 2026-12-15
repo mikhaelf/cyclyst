@@ -46,6 +46,12 @@ class DriveConflictError(DriveStorageError):
     """Raised when the remote Drive file changed between download and upload."""
 
 
+import re
+
+
+_MUTATE_ID_RE = re.compile(r"\(ID:\s*([^)\s]+)\)")
+
+
 @dataclass(frozen=True)
 class RemoteFingerprint:
     """Optimistic concurrency token derived from `gdrive readonly info --json`."""
@@ -53,6 +59,7 @@ class RemoteFingerprint:
     md5_checksum: str | None
     modified_time: str | None
     version: str | None
+    size: str | None = None
 
     @classmethod
     def from_info(cls, info: dict[str, Any]) -> "RemoteFingerprint":
@@ -60,6 +67,7 @@ class RemoteFingerprint:
             md5_checksum=info.get("md5Checksum") or None,
             modified_time=info.get("modifiedTime") or None,
             version=str(info["version"]) if info.get("version") is not None else None,
+            size=str(info["size"]) if info.get("size") is not None else None,
         )
 
     def matches(self, other: "RemoteFingerprint") -> bool:
@@ -71,6 +79,9 @@ class RemoteFingerprint:
                 return False
         if self.modified_time and other.modified_time:
             if self.modified_time != other.modified_time:
+                return False
+        if self.size and other.size:
+            if self.size != other.size:
                 return False
         return True
 
@@ -95,6 +106,27 @@ def _file_sha256(path: Path) -> str:
         for chunk in iter(lambda: fh.read(65536), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _parse_mutate_result(raw: str, action: str) -> dict[str, Any]:
+    """Parse `gdrive mutate mkdir/upload/update` output.
+
+    The official `gdrive` CLI prints plain text such as
+    `Created folder: Inbox (ID: 1abc...)` or `Uploaded: tracker.db (ID: 1abc...)`
+    even when `--json` is passed. Supports both JSON (future-proof) and text format.
+    """
+    text = (raw or "").strip()
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict) and data.get("id"):
+                return data
+        except json.JSONDecodeError:
+            pass
+    match = _MUTATE_ID_RE.search(text)
+    if match:
+        return {"id": match.group(1)}
+    raise DriveStorageError(f"gdrive {action} did not return a file ID: {text!r}")
 
 
 class GDriveClient:
@@ -154,10 +186,7 @@ class GDriveClient:
         args = ["mutate", "mkdir", name]
         if parent_id:
             args.extend(["--parent", parent_id])
-        data = self._run_json(args)
-        if not isinstance(data, dict) or not data.get("id"):
-            raise DriveStorageError(f"gdrive mutate mkdir did not return folder id: {data!r}")
-        return data
+        return _parse_mutate_result(self._run(args), f"mutate mkdir {name}")
 
     def ensure_folder(self, name: str, *, parent_id: str | None = None) -> str:
         existing = self.find_exact(name, parent_id=parent_id, file_type="folder")
@@ -170,19 +199,13 @@ class GDriveClient:
         args = ["mutate", "upload", str(local_path), "--parent", parent_id]
         if mime_type:
             args.extend(["--mime-type", mime_type])
-        data = self._run_json(args)
-        if not isinstance(data, dict) or not data.get("id"):
-            raise DriveStorageError(f"gdrive mutate upload did not return file id: {data!r}")
-        return data
+        return _parse_mutate_result(self._run(args), f"mutate upload {local_path.name}")
 
     def update(self, file_id: str, local_path: Path, *, mime_type: str | None = None) -> dict[str, Any]:
         args = ["mutate", "update", file_id, str(local_path)]
         if mime_type:
             args.extend(["--mime-type", mime_type])
-        data = self._run_json(args)
-        if not isinstance(data, dict):
-            raise DriveStorageError(f"Unexpected update response for {file_id}: {data!r}")
-        return data
+        return _parse_mutate_result(self._run(args), f"mutate update {file_id}")
 
     def move(self, file_id: str, new_parent_id: str) -> None:
         self._run(["mutate", "mv", file_id, new_parent_id])
@@ -236,10 +259,12 @@ class DriveIdentityStore(IdentityStore):
                     "Remote identities.json changed on Google Drive since it was downloaded; "
                     "aborting upload to avoid overwriting concurrent changes."
                 )
-            updated = self._backend.client.update(
+            self._backend.client.update(
                 self._remote_file_id, self.path, mime_type="application/json"
             )
-            self._remote_fp = RemoteFingerprint.from_info(updated)
+            self._remote_fp = RemoteFingerprint.from_info(
+                self._backend.client.info(self._remote_file_id)
+            )
         else:
             existing = self._backend.client.find_exact(IDENTITIES_FILENAME, parent_id=folder_id)
             if existing and existing.get("id"):
@@ -251,7 +276,9 @@ class DriveIdentityStore(IdentityStore):
                 self.path, parent_id=folder_id, mime_type="application/json"
             )
             self._remote_file_id = str(created["id"])
-            self._remote_fp = RemoteFingerprint.from_info(created)
+            self._remote_fp = RemoteFingerprint.from_info(
+                self._backend.client.info(self._remote_file_id)
+            )
 
 
 class DriveSQLiteBackend(StorageBackend):

@@ -118,7 +118,7 @@ class FakeGDrive:
                 "content": None,
                 "version": 1,
             }
-            return json.dumps(self._meta(self.files[fid]))
+            return f"Created folder: {name} (ID: {fid})\n"
 
         if ns == "mutate" and cmd == "upload":
             local_path = Path(rest[0])
@@ -133,7 +133,7 @@ class FakeGDrive:
                 "content": local_path.read_bytes(),
                 "version": 1,
             }
-            return json.dumps(self._meta(self.files[fid]))
+            return f"Uploaded: {local_path.name} (ID: {fid})\n"
 
         if ns == "mutate" and cmd == "update":
             file_id = rest[0]
@@ -141,7 +141,7 @@ class FakeGDrive:
             entry = self.files[file_id]
             entry["content"] = local_path.read_bytes()
             entry["version"] += 1
-            return json.dumps(self._meta(entry))
+            return f"Updated: {entry['name']} (ID: {file_id})\n"
 
         if ns == "mutate" and cmd == "mv":
             file_id, new_parent = rest[0], rest[1]
