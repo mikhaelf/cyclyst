@@ -1,0 +1,26 @@
+title = "Cyclyst Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "cyclyst-badge-uuid"
+description = "Real Credly or Credential.net/Accredible badge UUID (use synthetic example-* links in public repo)"
+regex = '''https?://(?:www\.)?(?:credly\.com/badges|credential\.net)/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'''
+tags = ["pii", "badge"]
+
+[[rules]]
+id = "cyclyst-credential-sharing-key"
+description = "Credential.net private badge sharing token (?key=...)"
+regex = '''https?://(?:www\.)?credential\.net/[^\s"'<>]*[?&]key=([A-Za-z0-9_-]{6,})'''
+tags = ["secret", "badge"]
+  [[rules.allowlists]]
+  description = "Synthetic unit-test sharing keys in tests/test_profile_sync.py"
+  paths = ['''^tests/test_profile_sync\.py$''']
+  regexes = ['''key=(?:deadbeef|xyz)\b''']
+
+[[rules]]
+id = "cyclyst-personal-email"
+description = "Potential personal email address in public repository"
+regex = '''\b[A-Za-z0-9._%+-]+@(?:gmail\.com|googlemail\.com|icloud\.com|me\.com|outlook\.com|hotmail\.com|yahoo\.com|proton\.me|protonmail\.com)\b'''
+tags = ["pii", "email"]

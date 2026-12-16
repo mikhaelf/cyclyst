@@ -314,8 +314,9 @@ def _migrate_category_parent_column(conn):
             "VALUES ('pmp', 'Giving Back', 0, 25, 'max')"
         )
         placeholders = ",".join("?" * len(talent_triangle_ids))
+        # Safe: `placeholders` is strictly literal '?' tokens; values remain bound parameters.
         conn.execute(
-            f"UPDATE categories SET parent_id = ? WHERE id IN ({placeholders})",
+            f"UPDATE categories SET parent_id = ? WHERE id IN ({placeholders})",  # nosec B608
             (education_id, *talent_triangle_ids),
         )
 
