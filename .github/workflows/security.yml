@@ -51,7 +51,11 @@ jobs:
         run: pip install --no-input -q pip-audit==2.10.1 bandit==1.9.4 zizmor==1.33.1
 
       - name: Audit pinned dependencies for CVEs (pip-audit)
-        run: pip-audit -r requirements.txt
+        # Temporary exception, added 2026-12-28. Remove when Pillow ships a fix.
+        # GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940: Pillow ImageMath INT32_MIN / -1 crash (DoS).
+        # Pillow comes in via reportlab. Not reachable: neither cyclyst nor reportlab
+        # uses ImageMath. No fixed Pillow release exists, and 12.x has more advisories.
+        run: pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Run Python SAST (bandit)
         run: bandit -r ce_tracker .agents/scripts -ll
